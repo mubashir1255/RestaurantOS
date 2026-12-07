@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.env
+.env.test
+storage/*
+!storage/.gitkeep
+test-results/
+logs/
+.env.*
+!.env.example
