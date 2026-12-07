@@ -639,3 +639,24 @@ test("QR codes encode this branch and table; reports and CSV endpoints use persi
   a.equal((await u.call("get", "/reports")).status, 200);
   a.match((await u.call("get", "/customers.csv")).text, /Name/);
 });
+test("Origin check rejects cross-site requests and accepts the serving host", async () => {
+  const login = async (headers) => {
+    const agent = request.agent(app);
+    const cr = await agent.get("/api/v1/auth/csrf");
+    let q = agent.post("/api/v1/auth/login").set("X-CSRF-Token", cr.body.csrf);
+    for (const [k, v] of Object.entries(headers)) q = q.set(k, v);
+    return q.send({
+      email: "owner@restaurantos.local",
+      password: process.env.DEMO_PASSWORD,
+    });
+  };
+  const evil = await login({ Origin: "https://evil.example" });
+  a.equal(evil.status, 403);
+  a.match(evil.body.error, /origin/i);
+  const spoof = await login({ Origin: "https://evil.example", "X-Forwarded-Host": "shop.example" });
+  a.equal(spoof.status, 403);
+  const served = await login({ Origin: "https://shop.example", "X-Forwarded-Host": "shop.example" });
+  a.equal(served.status, 200, JSON.stringify(served.body));
+  const configured = await login({ Origin: "http://localhost:3000" });
+  a.equal(configured.status, 200, JSON.stringify(configured.body));
+});

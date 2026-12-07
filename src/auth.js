@@ -198,9 +198,20 @@ function csrf(req, res, next) {
     "Security token expired. Reload and try again.",
     403,
   );
+  // Same-origin check: the browser's Origin must be the configured APP_URL or
+  // the host this request was served on (Vercel sets X-Forwarded-Host). The
+  // second form keeps preview and renamed deployments working without
+  // weakening the check: a cross-site page cannot send a matching Origin.
   const origin = req.get("Origin");
+  let originHost = null;
+  try {
+    originHost = origin && new URL(origin).host;
+  } catch {}
+  const servedHost = req.get("X-Forwarded-Host") || req.get("Host");
   assert(
-    !origin || origin === new URL(process.env.APP_URL).origin,
+    !origin ||
+      origin === new URL(process.env.APP_URL).origin ||
+      (originHost && originHost === servedHost),
     "Unrecognized request origin.",
     403,
   );
