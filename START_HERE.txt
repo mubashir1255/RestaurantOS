@@ -1,27 +1,23 @@
-RestaurantOS - Windows quick start
+RestaurantOS - quick start
 
-1. Install Node.js 22.13+ (Node 24 recommended) and MySQL 8.
-2. Start the MySQL Windows service. Keep your MySQL username/password ready.
-3. Extract the ZIP to a normal local folder, for example C:\Projects\RestaurantOS.
-4. Open the extracted restaurantos folder (the one containing package.json).
-5. Double-click start-local.cmd, or open PowerShell there and run:
+1. Install Node.js 22.13+ (Node 24 recommended).
+2. Get a PostgreSQL connection URL: create a free Supabase project and copy
+   Project -> Connect -> Session pooler, or run PostgreSQL locally.
+3. Open the project folder (the one containing package.json) and run:
 
-   npm.cmd install
-   npm.cmd run setup
-   npm.cmd run dev
+   npm install
+   npm run setup        (paste the DATABASE_URL when asked)
+   npm run dev
 
-6. Open http://localhost:3000
-7. Sign in as owner@restaurantos.local using the password printed during setup.
+   On Windows you can double-click start-local.cmd instead
+   (use npm.cmd in PowerShell if npm is blocked).
 
-The website and backend API both use port 3000. MySQL uses its own port, normally 3306.
-No Docker, Prisma or TypeScript setup is needed.
-The .env file and demo password are generated on your computer; none is shipped.
-To stop the local app, press Ctrl+C in its terminal.
+4. Open http://localhost:3000
+5. Sign in as owner@restaurantos.local using the password printed during setup
+   (also stored in .env as DEMO_PASSWORD).
 
 Public demo menu: http://localhost:3000/menu/ember-gulberg
 Platform admin: platform@restaurantos.local (same generated demo password).
 
-Read README.md for troubleshooting and docs/DEPLOYMENT.md for Hostinger VPS setup.
-Read docs/VERIFICATION.md for the tests performed and remaining testing limits.
-WhatsApp requires your own Meta configuration. The built-in POS records payments;
-external terminals/POS providers need a vendor-specific integration.
+Deploying: docs/DEPLOYMENT.md (Supabase + Vercel).
+Troubleshooting: README.md.

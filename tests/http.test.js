@@ -5,12 +5,11 @@ const test = require("node:test"),
 let server;
 const origin = "http://127.0.0.1:3900";
 test.before(async () => {
-  server = spawn(process.execPath, ["server.js", "--production"], {
+  // Requires `npm run build` first. Uses the same `next start` path as Vercel.
+  server = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "start", "-p", "3900", "-H", "127.0.0.1"], {
     cwd: require("node:path").join(__dirname, ".."),
     env: {
       ...process.env,
-      PORT: "3900",
-      HOST: "127.0.0.1",
       APP_URL: "http://localhost:3900",
       ALLOW_LOCAL_HTTP: "1",
     },
@@ -33,7 +32,7 @@ test.after(async () => {
     await new Promise((r) => server.once("exit", r));
   }
 });
-test("Production Next pages, Express API and Socket.IO share one port", async () => {
+test("Production Next pages and the Express API share one origin", async () => {
   const health = await fetch(origin + "/api/v1/health/ready");
   a.equal(health.status, 200);
   for (const route of [
@@ -49,9 +48,6 @@ test("Production Next pages, Express API and Socket.IO share one port", async ()
     a.ok(html.includes("__NEXT_DATA__"), route);
     a.match(response.headers.get("content-security-policy"), /nonce-/);
   }
-  const realtime = await fetch(origin + "/socket.io/?EIO=4&transport=polling");
-  a.equal(realtime.status, 200);
-  a.ok((await realtime.text()).startsWith("0"));
 });
 test("Every executable Next script receives the response nonce", async () => {
   const r = await fetch(origin + "/login"),

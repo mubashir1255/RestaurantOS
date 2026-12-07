@@ -1,24 +1,25 @@
 # Delivery verification
 
-Verification date: **6 September 2026**.
+Verification date: **7 December 2026** (PostgreSQL + Vercel conversion).
 
 ## Executed checks
 
 | Check | Result |
 | --- | --- |
-| Clean dependency installation and generated lockfile | Passed |
-| JavaScript syntax checks | 27 files passed |
-| Next.js production build | Passed; all application routes compiled |
+| JavaScript syntax checks | 30 files passed |
+| Next.js production build | Passed; all pages, the API function and the proxy compiled |
 | Unit tests | 6 passed |
-| MySQL integration tests | 23 passed |
-| Production HTTP checks | 3 passed |
-| Production dependency audit | No known vulnerabilities reported by `npm audit --omit=dev` at verification time |
-| Desktop browser sign-in layout | Inspected; no horizontal overflow at 1363 px width |
-| MySQL backup and restore | Passed: gzip dump restored to a new database; all 18 seeded orders matched |
+| PostgreSQL integration tests | 23 passed (PostgreSQL 17 in Docker) |
+| Production HTTP checks (`next start`) | 3 passed |
+| Browser check (headless Chromium, production build) | Owner sign-in, dashboard, kitchen display and public menu rendered with demo data; no CSP or script errors |
+| Photo upload | Upload through the API function stored and served the image via `/uploads/*` (local disk mode) |
+| Notification processing | Queued password-reset emails were processed in the background after requests |
 
-**32 automated tests passed.** Runtime: Node.js 24.19.0, MySQL Community 8.4.7, Next.js 16.3.4, React 19.2.8, Linux. Exact package versions are retained in `package-lock.json`.
+**32 automated tests passed.** Runtime: Node.js 24.18.0, PostgreSQL 17, Next.js 16.3.4, React 19.2.8, Linux.
 
-The tests created a real temporary MySQL instance and separate test database. No SQLite substitution, fake in-memory API, Docker, or browser-local database was used.
+Not yet verified: a real Supabase project, Supabase Storage uploads, a Vercel deployment, and the PostgreSQL backup/restore scripts (the local `pg_dump` is version 16 and cannot dump a version 17 server).
+
+The earlier MySQL release (6 September 2026) was verified separately; see git history.
 
 ## What the automated suite exercises
 
@@ -36,18 +37,18 @@ The tests created a real temporary MySQL instance and separate test database. No
 - Platform role separation and subscription write restrictions.
 - Refresh rotation with strict replay rejection, logout, single-use password resets and session revocation.
 - Development email delivery, notification lease recovery, public tracking data minimization, QR SVG generation, report and CSV endpoints.
-- Production Next pages, Express endpoints and Socket.IO handshake through the same HTTP listener.
+- Production Next pages and Express endpoints on the same origin through `next start`.
 - Matching CSP nonces on executable Next.js scripts.
 
 The production HTTP smoke test runs on temporary port 3900 with a local-HTTP test exception. Normal application startup uses port 3000; real production authentication requires HTTPS. The test exception is not enabled in the distributed environment template.
 
 ## Browser and environment limits
 
-The sign-in page was rendered and visually inspected in the browser. The supervised browser preview runs separately from the test database and could not connect to that database; therefore **full authenticated browser workflows, public checkout UI, mobile viewport interactions and print output were not verified in that browser**. API/database tests were executed together successfully, and production page/asset response checks passed.
+Owner sign-in, the dashboard, kitchen display and public menu were checked in headless Chromium against the production build. Public checkout through the UI, mobile viewports and print output were not checked in a browser.
 
-Windows commands are included, but this project was not executed on your physical Windows computer. The startup script uses `npm.cmd` to avoid PowerShell script-policy issues. Install Node.js and MySQL first and extract into an ordinary local folder.
+Windows commands are included, but this project was not executed on your physical Windows computer. The startup script uses `npm.cmd` to avoid PowerShell script-policy issues. Install Node.js first and extract into an ordinary local folder.
 
-No live WhatsApp/SMTP message, external POS/terminal, payment processor, fiscal printer, Hostinger deployment, penetration test, sustained load test, or formal accessibility audit was performed. Provider credentials and actual devices were not supplied. The application includes honest configuration/adapter boundaries instead of simulated claims of external success.
+No live WhatsApp/SMTP message, external POS/terminal, payment processor, fiscal printer, Supabase or Vercel deployment, penetration test, sustained load test, or formal accessibility audit was performed. Provider credentials and actual devices were not supplied. The application includes honest configuration/adapter boundaries instead of simulated claims of external success.
 
 ## Local acceptance checklist
 

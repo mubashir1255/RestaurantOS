@@ -52,7 +52,7 @@ exports.seed = async (db) => {
     throw Error("Set DEMO_PASSWORD to 12–72 bytes or run npm run setup.");
   const password_hash = await bcrypt.hash(pw, 12);
   await db.transaction(async (t) => {
-    const [tenant] = await t("tenants").insert({
+    const [{ id: tenant }] = await t("tenants").insert({
       name: "Ember Hospitality",
       slug: "ember-group",
       plan: "pro",
@@ -63,21 +63,21 @@ exports.seed = async (db) => {
         { name: "Gold", points: 500 },
         { name: "Platinum", points: 1500 },
       ]),
-    });
-    const [other] = await t("tenants").insert({
+    }, "id");
+    const [{ id: other }] = await t("tenants").insert({
       name: "Quiet Lane Demo",
       slug: "quiet-lane",
       plan: "basic",
       subscription_status: "active",
       currency: "PKR",
-    });
+    }, "id");
     const branches = [];
     for (const [name, slug] of [
       ["Ember Kitchen · Gulberg", "ember-gulberg"],
       ["Ember Café · Liberty", "ember-liberty"],
       ["Ember Cloud Kitchen", "ember-cloud"],
     ]) {
-      const [id] = await t("branches").insert({
+      const [{ id }] = await t("branches").insert({
         tenant_id: tenant,
         name,
         slug,
@@ -86,7 +86,7 @@ exports.seed = async (db) => {
         closes_at: "23:59",
         address: "Demo restaurant · Lahore",
         phone: "+923000000000",
-      });
+      }, "id");
       branches.push(id);
     }
     await t("branches").insert({
@@ -105,13 +105,13 @@ exports.seed = async (db) => {
       "kitchen",
       "inventory",
     ]) {
-      const [id] = await t("users").insert({
+      const [{ id }] = await t("users").insert({
         tenant_id: tenant,
         name: role === "owner" ? "Moin · Demo Owner" : `Demo ${role}`,
         email: `${role}@restaurantos.local`,
         password_hash,
         role,
-      });
+      }, "id");
       staff[role] = id;
       await t("user_branches").insert(
         (role === "owner" ? branches : [branches[0]]).map((branch_id) => ({
@@ -144,27 +144,27 @@ exports.seed = async (db) => {
       "Hassan Raza",
       "Nida Malik",
     ].entries()) {
-      const [id] = await t("customers").insert({
+      const [{ id }] = await t("customers").insert({
         tenant_id: tenant,
         name,
         phone: `+92300111000${i}`,
         preferences: i === 0 ? "Window seat" : "",
         allergies: i === 1 ? "Peanuts" : "",
         tags: i === 0 ? "regular" : "",
-      });
+      }, "id");
       customers.push(id);
     }
     for (const branch_id of branches) {
       const sc = { tenant_id: tenant, branch_id };
       const tables = [];
       for (let i = 1; i <= 8; i++) {
-        const [id] = await t("tables").insert({
+        const [{ id }] = await t("tables").insert({
           ...sc,
           name: `T${String(i).padStart(2, "0")}`,
           section: i > 5 ? "Terrace" : "Main floor",
           capacity: i % 3 === 0 ? 6 : 4,
           public_token: token(),
-        });
+        }, "id");
         tables.push(id);
       }
       const cats = [];
@@ -174,7 +174,7 @@ exports.seed = async (db) => {
         ["Café", 2],
         ["Sides & desserts", 3],
       ]) {
-        const [id] = await t("categories").insert({ ...sc, name, sort_order });
+        const [{ id }] = await t("categories").insert({ ...sc, name, sort_order }, "id");
         cats.push(id);
       }
       const ing = [];
@@ -188,14 +188,14 @@ exports.seed = async (db) => {
         ["Rice", "g", 20000, 0.4, 2000],
         ["Chocolate brownie", "pcs", 6, 15000, 10],
       ]) {
-        const [id] = await t("ingredients").insert({
+        const [{ id }] = await t("ingredients").insert({
           ...sc,
           name,
           unit,
           quantity,
           cost_minor: cost,
           low_threshold: low,
-        });
+        }, "id");
         ing.push(id);
         await t("stock_movements").insert({
           ...sc,
@@ -297,7 +297,7 @@ exports.seed = async (db) => {
         recipe,
         allergens,
       ] of specs) {
-        const [id] = await t("menu_items").insert({
+        const [{ id }] = await t("menu_items").insert({
           ...sc,
           category_id: cats[cat],
           name,
@@ -306,7 +306,7 @@ exports.seed = async (db) => {
           allergens,
           station: cat === 2 ? "Bar" : "Kitchen",
           requires_variant: name === "Flat white",
-        });
+        }, "id");
         menu.push({ id, name, price_minor, recipe, cat, allergens });
         await t("recipes").insert(
           recipe.map(([index, quantity]) => ({
@@ -393,7 +393,7 @@ exports.seed = async (db) => {
           }
           cost = Math.round(cost);
           const total = item.price_minor * qty;
-          const [id] = await t("orders").insert({
+          const [{ id }] = await t("orders").insert({
             ...sc,
             public_token: token(),
             idempotency_key: `demo-order-${n}`,
@@ -410,7 +410,7 @@ exports.seed = async (db) => {
             currency: "PKR",
             created_at: when,
             completed_at: done ? when : null,
-          });
+          }, "id");
           await t("order_items").insert({
             order_id: id,
             item_id: item.id,

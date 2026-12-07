@@ -29,7 +29,7 @@ Only orders/reservations with a transactional-consent checkbox enabled generate 
 
 With `NOTIFICATIONS_MODE=development`, queued messages are marked Development and appear in the admin inbox. **They are never sent.** Switching to Live does not replay old development messages. Create a new test event after configuring Live.
 
-The MySQL outbox worker runs within the one Node process every ten seconds. It leases rows, attempts delivery and retries failures with backoff, up to five attempts. An administrator can retry failed delivery. Outbox event keys prevent duplicate application events. Provider delivery is at least once: a timeout after a provider accepts a message can result in a duplicate retry. There is no claim of exactly-once external delivery.
+The outbox worker runs in the background after each API write, and at most once a minute after reads (Vercel has no always-on process). It leases rows, attempts delivery and retries failures with backoff, up to five attempts. An administrator can retry failed delivery. Outbox event keys prevent duplicate application events. Provider delivery is at least once: a timeout after a provider accepts a message can result in a duplicate retry. There is no claim of exactly-once external delivery.
 
 ## SMTP password-reset email
 

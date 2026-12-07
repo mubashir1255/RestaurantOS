@@ -1,15 +1,17 @@
 # RestaurantOS
 
-A runnable restaurant management application with a Next.js interface, Node.js + Express API, MySQL database, JWT authentication, and Socket.IO kitchen updates. Source is JavaScript and JSX. No Docker, TypeScript, Redis, or separate frontend/backend servers are required.
+A runnable restaurant management application with a Next.js interface, Node.js + Express API, PostgreSQL database (Supabase in production), and JWT authentication. Source is JavaScript and JSX. It deploys to Vercel with no server to manage; see [deployment](docs/DEPLOYMENT.md).
 
-**Start here:** install Node.js and MySQL, extract this folder, then run the three commands below. This is source code with a reproducible dependency lockfile; Node, MySQL, and `node_modules` are not bundled.
+**Start here:** install Node.js, have a PostgreSQL database URL ready (a free Supabase project works), then run the three commands below.
 
 ## Run locally
 
 Prerequisites:
 
 - Node.js 22.13 or newer. The delivered code was tested with Node.js 24.19.
-- MySQL 8.0 or 8.4 running locally. MySQL 8.4 was used for verification. XAMPP's bundled MariaDB is not the tested database.
+- PostgreSQL 15+: a Supabase project (use its **Session pooler** connection string) or a local server, e.g.
+  `docker run -d --name restaurantos-pg -e POSTGRES_PASSWORD=localdev -e POSTGRES_DB=restaurantos -p 127.0.0.1:54329:5432 postgres:17`
+  then `DATABASE_URL=postgres://postgres:localdev@127.0.0.1:54329/restaurantos`.
 - Internet access for the initial dependency installation.
 
 Open a terminal **inside the extracted `restaurantos` folder**:
@@ -20,11 +22,11 @@ npm run setup
 npm run dev
 ```
 
-Open **http://localhost:3000**. On Windows, you can also double-click `start-local.cmd` after installing Node and MySQL.
+Open **http://localhost:3000**. On Windows, you can also double-click `start-local.cmd` after installing Node.
 
 In Windows PowerShell, use `npm.cmd install`, `npm.cmd run setup`, and `npm.cmd run dev` if `npm` is blocked by the PowerShell script policy. Extract to a normal local folder such as `C:\Projects\RestaurantOS`; avoid running it inside a ZIP viewer or a cloud-synced folder during installation.
 
-Setup asks for your MySQL host, port, username, password, and a database name. It creates `.env`, generates a random JWT secret and demo password, creates the database, runs migrations, and adds fictional demo data. Password input in the terminal is visible. On subsequent runs it keeps your existing `.env` and data. If the database user cannot create databases, create the database yourself and give that user access before running setup.
+Setup asks for your `DATABASE_URL`. It creates `.env`, generates a random JWT secret and demo password, runs migrations, and adds fictional demo data. Input in the terminal is visible. On subsequent runs it keeps your existing `.env` and data.
 
 Use `owner@restaurantos.local` and the **password printed by setup**. The password is also in the generated `.env` as `DEMO_PASSWORD`. No shared hardcoded login password is included in this ZIP.
 
@@ -43,18 +45,15 @@ All demo accounts use the generated demo password. The main restaurant has three
 
 Public menu: **http://localhost:3000/menu/ember-gulberg**. Find table QR codes under **Tables & QR**.
 
-## One application port
+## One origin for site and API
 
-`server.js` creates one HTTP server. Express handles `/api/v1`, Socket.IO handles `/socket.io`, and Next.js handles the website. All browser requests use the same origin; no separate API URL or CORS setup is needed.
+Next.js serves the website and, through `pages/api/v1/[...path].js`, the Express API in `src/`. All browser requests use the same origin; no separate API URL or CORS setup is needed. The same code runs locally (`npm run dev`) and on Vercel.
 
-| Service                  | Local address                             |
-| ------------------------ | ----------------------------------------- |
-| Frontend                 | `http://localhost:3000`                   |
-| Backend API              | `http://localhost:3000/api/v1`            |
-| Realtime kitchen updates | `http://localhost:3000/socket.io`         |
-| Database                 | MySQL TCP `3306`, configurable separately |
-
-The database uses its own protocol and cannot share the HTTP port. On the VPS, Nginx serves the complete application over your domain's HTTPS port 443 and forwards everything to the same Node port 3000.
+| Service     | Local address                    |
+| ----------- | -------------------------------- |
+| Frontend    | `http://localhost:3000`          |
+| Backend API | `http://localhost:3000/api/v1`   |
+| Database    | the PostgreSQL URL in `.env`     |
 
 ## Included workflows
 
@@ -88,14 +87,7 @@ This release records subscription plans and status; it does **not** automaticall
 
 ## Production and integrations
 
-See [Hostinger VPS deployment](docs/DEPLOYMENT.md) for MySQL provisioning, PM2, Nginx, HTTPS, environment changes, backups and updates. Production uses:
-
-```sh
-npm run build
-npm start
-```
-
-Set `NODE_ENV=production`, `APP_URL=https://your-domain`, real database credentials, a unique JWT secret, and `TRUST_PROXY=1` behind the supplied Nginx configuration. Use a **new production database**, migrate it, seed plan definitions, and create a platform admin with `npm run admin:create`. Production seeding does not create demo accounts or demo sales.
+See [Supabase + Vercel deployment](docs/DEPLOYMENT.md) for the Supabase project, migrations, Vercel environment variables, backups and updates. Use a **new production database**, migrate it, seed plan definitions with `NODE_ENV=production`, and create a platform admin with `npm run admin:create`. Production seeding does not create demo accounts or demo sales.
 
 WhatsApp and SMTP are in development mode by default. Real delivery needs your provider credentials and an approved WhatsApp template. The built-in POS works locally; a specific external POS, bank terminal, online payment gateway, fiscal printer or accounting provider needs its vendor API configuration and adapter work. See [integrations](docs/INTEGRATIONS.md). No third-party payment is charged by this application.
 
@@ -104,14 +96,13 @@ WhatsApp and SMTP are in development mode by default. Real delivery needs your p
 | Path                                                              | Purpose                                                            |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------ |
 | `pages/`, `components/`, `styles/`, `lib/client.js`               | Next.js pages and interactive frontend                             |
-| `server.js`                                                       | Shared HTTP and Socket.IO server                                   |
+| `pages/api/v1/[...path].js`, `proxy.js`                           | API entry point (Vercel Function) and per-request CSP nonce        |
 | `src/app.js`, `src/routes.js`, `src/public.js`, `src/platform.js` | Express API and middleware                                         |
 | `src/auth.js`                                                     | JWT, sessions, password reset, CSRF, roles and scope               |
 | `src/orders.js`, `src/operations.js`                              | Transactional business operations                                  |
 | `src/resources.js`, `src/reports.js`, `src/notifications.js`      | CRUD validation, reporting and delivery worker                     |
-| `migrations/`, `seeds/`, `knexfile.js`                            | MySQL schema and demo/plan seed                                    |
+| `migrations/`, `seeds/`, `knexfile.js`                            | PostgreSQL schema and demo/plan seed                               |
 | `scripts/`                                                        | Setup, admin creation, verification, backup and restore            |
-| `deploy/`                                                         | PM2 and Nginx examples                                             |
 | `docs/`, `tests/`                                                 | Developer/operating documentation and automated tests              |
 | `storage/`                                                        | Runtime uploads and backups; keep private except `/uploads` images |
 
@@ -122,24 +113,24 @@ npm run check
 npm test
 npm run test:integration
 npm run build
-node --test tests/http.test.js
+npm run test:http
 ```
 
-Integration tests create and remove a randomly named **separate** test database. The configured test database prefix is `TEST_DB_NAME`; the database user needs CREATE/DROP DATABASE permissions for these tests. The production HTTP smoke test requires the populated local demo database and a completed build. It uses temporary port 3900 and shuts the test server down afterward.
+Integration tests create and remove a randomly named **separate** database on the server in `TEST_DATABASE_URL`; that user needs CREATE/DROP DATABASE permission (a local PostgreSQL, not Supabase). The production HTTP smoke test requires the populated local demo database and a completed build. It uses temporary port 3900 and shuts the test server down afterward.
 
-See [verification results and limits](docs/VERIFICATION.md). These checks are not a substitute for a restaurant acceptance test, provider integration test, or load/security audit on your VPS.
+See [verification results and limits](docs/VERIFICATION.md). These checks are not a substitute for a restaurant acceptance test, provider integration test, or load/security audit of your deployment.
 
 ## Common setup problems
 
 | Symptom                                   | Resolution                                                                                                                                                               |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `node` or `npm` not recognized            | Install Node.js and reopen your terminal.                                                                                                                                |
-| `ECONNREFUSED` during setup               | Start MySQL and check `DB_HOST` / `DB_PORT` in `.env`.                                                                                                                   |
-| `ER_ACCESS_DENIED_ERROR`                  | Correct the MySQL username/password and user grants.                                                                                                                     |
+| `ECONNREFUSED` during setup               | Start PostgreSQL and check host/port in `DATABASE_URL`.                                                                                                                  |
+| `password authentication failed`          | Correct the username/password in `DATABASE_URL` (Supabase: the database password, URL-encoded).                                                                          |
 | Tables missing                            | Run `npm run db:migrate`, then `npm run db:seed`.                                                                                                                        |
-| Port already in use                       | Stop the earlier app, or change both `PORT` and `APP_URL`.                                                                                                               |
+| Port already in use                       | Stop the earlier app, or run `npx next dev -p 3001` and update `APP_URL`.                                                                                                               |
 | Cannot sign in after switching HTTP/HTTPS | Check `NODE_ENV`, `APP_URL`, proxy settings, and clear this site's stale cookies. Production auth cookies require HTTPS.                                                 |
-| QR works on desktop but not phone         | `localhost` on a phone means the phone. For trusted local LAN testing set `HOST=0.0.0.0` and `APP_URL=http://YOUR_PC_LAN_IP:3000`, then restart and regenerate QR codes. |
+| QR works on desktop but not phone         | `localhost` on a phone means the phone. For trusted local LAN testing set `APP_URL=http://YOUR_PC_LAN_IP:3000`, then restart and regenerate QR codes. |
 | Cash payment rejected                     | Open your own cash shift before collecting cash.                                                                                                                         |
 | Order rejected for low stock              | Receive ingredients and verify recipe units.                                                                                                                             |
 | No WhatsApp delivery                      | Development messages appear in Notifications. Configure live credentials before expecting delivery.                                                                      |

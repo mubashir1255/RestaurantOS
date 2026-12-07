@@ -108,7 +108,7 @@ A refund uses `kind: "refund"`, a positive amount and a reason. It cannot exceed
 
 ## Realtime
 
-Socket.IO uses the same access cookie as the API. On connection, emit `join` with a branch ID. The server checks tenant and branch assignment before joining `branch:<id>`. It rechecks session validity every ten seconds and disconnects expired/revoked sessions. Events contain only a change notification, not another branch's order data. Clients reload scoped API data after `changed`; the KDS also polls every 20 seconds. Reload reconnects a socket after a server-forced auth expiry disconnect.
+Kitchen and order screens poll the scoped API every 15 seconds while visible and refresh immediately when the screen becomes visible again. There is no WebSocket channel in the Vercel deployment.
 
 ## Schema and transaction boundaries
 
@@ -125,6 +125,6 @@ The executable schema source is `migrations/202609060001_schema.js`; no manual S
 
 Tenant-bound and branch-bound query filters are applied before reads/updates. Customers and loyalty are tenant-wide; order visibility follows allowed branches. Public tracking uses a random 192-bit token. Timestamps are stored in UTC, with display and reservation/report rules using branch timezones.
 
-Order, reservation, payment and stock operations serialize on a branch row inside a MySQL transaction. Transfers lock both branches in ascending ID order. Stock rows and customer point balances are locked before mutation. User rows serialize attendance/shift changes; tenant rows serialize staff/branch limit changes. Money uses bounded integers and Decimal rounding; quantities use fixed precision. Unique keys enforce idempotency and relation uniqueness.
+Order, reservation, payment and stock operations serialize on a branch row inside a PostgreSQL transaction. Transfers lock both branches in ascending ID order. Stock rows and customer point balances are locked before mutation. User rows serialize attendance/shift changes; tenant rows serialize staff/branch limit changes. Money uses bounded integers and Decimal rounding; quantities use fixed precision. Unique keys enforce idempotency and relation uniqueness.
 
-These locks favor correctness and straightforward operation on one VPS. They are not a claim of unlimited throughput. Run a representative load test before deploying a high-volume chain.
+These locks favor correctness and straightforward operation on one database. They are not a claim of unlimited throughput. Run a representative load test before deploying a high-volume chain.

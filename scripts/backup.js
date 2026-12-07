@@ -1,46 +1,23 @@
-const fs = require("node:fs"),
-  fsp = require("node:fs/promises"),
-  path = require("node:path"),
-  { pipeline } = require("node:stream/promises"),
-  { createGzip } = require("node:zlib");
-const { credentials, command, databaseName } = require("./mysql-tools");
+const fsp = require("node:fs/promises"),
+  path = require("node:path");
+const { pgEnv, run, bin } = require("./pg-tools");
 async function main() {
-  const name = databaseName(process.env.DB_NAME),
+  const env = pgEnv(process.env.DATABASE_URL),
     dir = path.resolve(process.env.BACKUP_DIR || "storage/backups");
   await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
   const file = path.join(
     dir,
-    `${name}-${new Date().toISOString().replace(/[:.]/g, "-")}.sql.gz`,
+    `${env.PGDATABASE}-${new Date().toISOString().replace(/[:.]/g, "-")}.dump`,
   );
-  const auth = await credentials();
   try {
-    const { child, done } = command(process.env.MYSQLDUMP_BIN || "mysqldump", [
-      `--defaults-extra-file=${auth.file}`,
-      "--single-transaction",
-      "--quick",
-      "--no-tablespaces",
-      "--set-gtid-purged=OFF",
-      "--skip-add-drop-table",
-      name,
-    ]);
-    child.stdin.end();
-    await Promise.all([
-      pipeline(
-        child.stdout,
-        createGzip(),
-        fs.createWriteStream(file, { flags: "wx", mode: 0o600 }),
-      ),
-      done,
-    ]);
+    // Custom format is compressed and restores selectively with pg_restore.
+    await run(bin("pg_dump"), ["--format=custom", "--no-owner", "--no-privileges", "--schema=public", "--file", file], env);
+    await fsp.chmod(file, 0o600);
     console.log("Database backup saved: " + file);
-    console.log(
-      "Also copy storage/uploads and keep .env in a separate encrypted secret backup.",
-    );
+    console.log("Uploaded images live in Supabase Storage (or storage/uploads locally); back those up separately.");
   } catch (e) {
     await fsp.rm(file, { force: true });
     throw e;
-  } finally {
-    await auth.cleanup();
   }
 }
 main().catch((e) => {

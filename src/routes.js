@@ -1,7 +1,5 @@
-const express = require("express"),
-  fs = require("node:fs/promises"),
-  path = require("node:path"),
-  crypto = require("node:crypto");
+const express = require("express");
+const { saveImage } = require("./storage");
 const multer = require("multer"),
   sharp = require("sharp"),
   QR = require("qrcode");
@@ -27,15 +25,8 @@ const {
 } = require("./lib");
 const router = express.Router();
 router.use(auth.requireAuth, auth.scope);
-const emit = (req) =>
-  req.app
-    .get("io")
-    ?.to(`branch:${req.ctx.branch.id}`)
-    .emit("changed", { at: Date.now() });
 const send = (fn) => async (req, res) => {
-  const result = await fn(req);
-  emit(req);
-  res.json(result);
+  res.json(await fn(req));
 };
 router.get("/lookups", async (req, res) => {
   const ctx = req.ctx,
@@ -139,7 +130,7 @@ router.get("/orders", auth.allow("orders"), async (req, res) => {
   if (req.query.q)
     q.where((x) =>
       x
-        .where("customer_name", "like", `%${String(req.query.q).slice(0, 80)}%`)
+        .where("customer_name", "ilike", `%${String(req.query.q).slice(0, 80)}%`)
         .orWhere("id", Number(req.query.q) || 0),
     );
   const total = await q.clone().count({ n: "id" }).first(),
@@ -217,10 +208,10 @@ router.post(
         .first();
       if (req.params.action === "open") {
         assert(!open, "Your cash shift is already open.", 409);
-        const [id] = await t("cash_shifts").insert({
+        const [{ id }] = await t("cash_shifts").insert({
           ...where,
           opening_minor: integer(b.opening_minor || 0),
-        });
+        }, "id");
         await audit(t, ctx, "cash_open", "cash_shift", id);
         return { id };
       }
@@ -757,11 +748,11 @@ router.post(
             .max(80),
         })
         .parse(req.body);
-      const [id] = await t("branches").insert({
+      const [{ id }] = await t("branches").insert({
         ...b,
         tenant_id: req.ctx.tenant.id,
         timezone: req.ctx.branch.timezone,
-      });
+      }, "id");
       await audit(t, req.ctx, "branch_created", "branch", id);
       return { id };
     }),
@@ -791,11 +782,7 @@ router.post(
       })
       .webp({ quality: 82 })
       .toBuffer();
-    const dir = path.resolve(process.env.UPLOAD_DIR || "storage/uploads");
-    await fs.mkdir(dir, { recursive: true });
-    const file = crypto.randomBytes(16).toString("hex") + ".webp";
-    await fs.writeFile(path.join(dir, file), output, { flag: "wx" });
-    res.json({ url: "/uploads/" + file });
+    res.json({ url: await saveImage(output) });
   },
 );
 module.exports = { router };

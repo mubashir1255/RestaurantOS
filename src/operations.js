@@ -112,7 +112,7 @@ async function stockMovement(ctx, b) {
         quantity: next.toString(),
         cost_minor: average.toDecimalPlaces(4).toString(),
       });
-    const [id] = await t("stock_movements").insert({
+    const [{ id }] = await t("stock_movements").insert({
       ...scoped(ctx),
       ingredient_id: i.id,
       user_id: ctx.user.id,
@@ -122,7 +122,7 @@ async function stockMovement(ctx, b) {
       reason: b.reason,
       idempotency_key: key,
       request_hash: fingerprint(b),
-    });
+    }, "id");
     if (dest) {
       const d = await t("ingredients")
         .where({
@@ -256,13 +256,13 @@ async function purchase(ctx, b, id) {
       });
       total = total.plus(qty.mul(cost));
     }
-    const [idNew] = await t("purchase_orders").insert({
+    const [{ id: idNew }] = await t("purchase_orders").insert({
       ...scoped(ctx),
       supplier_id: b.supplier_id,
       lines: JSON.stringify(lines),
       total_minor: integer(total.toDecimalPlaces(0).toNumber()),
       notes: String(b.notes || "").slice(0, 500),
-    });
+    }, "id");
     await audit(t, ctx, "purchase_created", "purchase_order", idNew);
     return { id: idNew };
   });
@@ -395,7 +395,7 @@ async function reservation(ctx, b, id, isPublic = false) {
       notify_consent: Boolean(b.notify_consent ?? old?.notify_consent),
     };
     if (id) await t("reservations").where({ id }).update(row);
-    else [id] = await t("reservations").insert(row);
+    else [{ id }] = await t("reservations").insert(row, "id");
     await audit(t, ctx, "reservation_" + status, "reservation", id);
     if (row.notify_consent)
       await queue(
@@ -509,7 +509,7 @@ async function staffUser(ctx, b, id) {
       await t("users").where({ id }).update(row);
       await t("sessions").where({ user_id: id }).update({ revoked: true });
       await t("user_branches").where({ user_id: id }).del();
-    } else [id] = await t("users").insert(row);
+    } else [{ id }] = await t("users").insert(row, "id");
     await t("user_branches").insert(
       branches.map((branch_id) => ({ user_id: id, branch_id })),
     );
@@ -595,11 +595,11 @@ async function attendance(ctx, b, id) {
     const now = utc();
     if (b.action === "in") {
       assert(!open, "An attendance session is already open.", 409);
-      const [newId] = await t("attendance").insert({
+      const [{ id: newId }] = await t("attendance").insert({
         ...scoped(ctx),
         user_id: userId,
         clock_in: now,
-      });
+      }, "id");
       await audit(t, ctx, "clock_in", "attendance", newId);
       return { id: newId };
     }
@@ -672,13 +672,13 @@ async function schedule(ctx, b) {
       "Shift overlaps an existing shift.",
       409,
     );
-    const [id] = await t("staff_shifts").insert({
+    const [{ id }] = await t("staff_shifts").insert({
       ...scoped(ctx),
       user_id: user.id,
       starts_at: sqlDate(start),
       ends_at: sqlDate(end),
       notes: String(b.notes || "").slice(0, 500),
-    });
+    }, "id");
     await audit(t, ctx, "shift_scheduled", "staff_shift", id);
     return { id };
   });

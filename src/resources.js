@@ -256,7 +256,7 @@ async function list(ctx, resource, query) {
           : def.fields.description
             ? "description"
             : null;
-    if (field) q.where(field, "like", `%${String(query.q).slice(0, 100)}%`);
+    if (field) q.where(field, "ilike", `%${String(query.q).slice(0, 100)}%`);
   }
   const count = await q.clone().count({ n: "id" }).first();
   return {

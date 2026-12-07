@@ -47,26 +47,26 @@ router.post("/tenants", async (req, res) => {
     12,
   );
   const id = await db.transaction(async (t) => {
-    const [id] = await t("tenants").insert({
+    const [{ id }] = await t("tenants").insert({
       name: b.name,
       slug: b.slug,
       plan: b.plan,
       currency: b.currency,
       subscription_status: "trial",
       subscription_until: sqlDate(DateTime.utc().plus({ days: 14 })),
-    });
-    const [branch_id] = await t("branches").insert({
+    }, "id");
+    const [{ id: branch_id }] = await t("branches").insert({
       tenant_id: id,
       name: b.name,
       slug: b.slug + "-main",
-    });
-    const [user_id] = await t("users").insert({
+    }, "id");
+    const [{ id: user_id }] = await t("users").insert({
       tenant_id: id,
       name: b.owner_name,
       email: b.owner_email.toLowerCase(),
       password_hash,
       role: "owner",
-    });
+    }, "id");
     await t("user_branches").insert({ user_id, branch_id });
     await audit(t, { user: req.user }, "tenant_created", "tenant", id, {
       plan: b.plan,

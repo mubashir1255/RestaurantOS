@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { io } from "socket.io-client";
 import { RefreshCw, Plus, Printer } from "lucide-react";
 import { api, key, money, datetime, label } from "../lib/client";
 import {
@@ -30,8 +29,7 @@ export default function Orders({ ctx, kitchen = false }) {
     [page, setPage] = useState(1),
     [query, setQuery] = useState(""),
     [selected, setSelected] = useState(null),
-    [station, setStation] = useState("all"),
-    [live, setLive] = useState(false);
+    [station, setStation] = useState("all");
   const { data, error } = useData(
     kitchen
       ? "/orders?active=1"
@@ -43,18 +41,15 @@ export default function Orders({ ctx, kitchen = false }) {
     if (router.query.order) setSelected(Number(router.query.order));
   }, [router.query.order]);
   useEffect(() => {
-    const timer = setInterval(() => bump((n) => n + 1), 20000);
-    const socket = io({ autoConnect: true });
-    socket.on("connect", () => {
-      setLive(true);
-      socket.emit("join", ctx.branch.id);
-    });
-    socket.on("changed", () => bump((n) => n + 1));
-    socket.on("disconnect", () => setLive(false));
-    socket.on("connect_error", () => setLive(false));
+    // Poll while the screen is visible; refresh at once when it comes back.
+    const tick = () => {
+      if (document.visibilityState === "visible") bump((n) => n + 1);
+    };
+    const timer = setInterval(tick, 15000);
+    document.addEventListener("visibilitychange", tick);
     return () => {
       clearInterval(timer);
-      socket.disconnect();
+      document.removeEventListener("visibilitychange", tick);
     };
   }, [ctx.branch.id]);
   const rows = data?.rows || [],
@@ -85,7 +80,7 @@ export default function Orders({ ctx, kitchen = false }) {
         <>
           <div className="toolbar">
             <span className="muted">
-              {live ? "Live updates connected" : "Refreshing every 20 seconds"}
+              Refreshing every 15 seconds
             </span>
             <label>
               Station{" "}

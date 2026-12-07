@@ -16,15 +16,6 @@ function createApp() {
   app.use(
     helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }),
   );
-  app.use((req, res, next) => {
-    const nonce = crypto.randomBytes(16).toString("base64");
-    const dev = process.env.NODE_ENV !== "production";
-    const csp = `default-src 'self'; script-src 'self' 'nonce-${nonce}'${dev ? " 'unsafe-eval'" : ""}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'${dev ? " ws: wss:" : ""}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`;
-    res.set("Content-Security-Policy", csp);
-    req.headers["x-nonce"] = nonce;
-    req.headers["content-security-policy"] = csp;
-    next();
-  });
   app.get("/api/v1/health/live", (req, res) =>
     res.json({ ok: true, service: "RestaurantOS" }),
   );
@@ -82,6 +73,18 @@ function createApp() {
       res.json({ ok: true });
     },
   );
+  // Locally stored menu photos (when Supabase Storage is not configured).
+  // next.config.js rewrites /uploads/* to this function; the request keeps
+  // its original /uploads path, so serve both spellings.
+  app.use(
+    ["/uploads", "/api/v1/files"],
+    express.static(path.resolve(process.env.UPLOAD_DIR || "storage/uploads"), {
+      dotfiles: "deny",
+      immutable: true,
+      maxAge: "30d",
+      index: false,
+    }),
+  );
   app.use(
     "/api/v1",
     rateLimit({
@@ -105,15 +108,6 @@ function createApp() {
   app.use("/api/v1", (req, res) =>
     res.status(404).json({ error: "API endpoint not found." }),
   );
-  app.use(
-    "/uploads",
-    express.static(path.resolve(process.env.UPLOAD_DIR || "storage/uploads"), {
-      dotfiles: "deny",
-      immutable: true,
-      maxAge: "30d",
-      index: false,
-    }),
-  );
   return app;
 }
 function errorHandler(err, req, res, next) {
@@ -126,9 +120,15 @@ function errorHandler(err, req, res, next) {
       .map((i) => `${i.path.join(".")}: ${i.message}`)
       .join("; ");
   }
-  if (err.code === "ER_DUP_ENTRY") {
+  // PostgreSQL error codes: 23505 unique violation, 22P02 malformed value
+  // (e.g. a non-numeric id), 22001 value too long, 22003 number out of range.
+  if (err.code === "23505") {
     status = 409;
     message = "A record with these unique details already exists.";
+  }
+  if (["22P02", "22001", "22003"].includes(err.code)) {
+    status = 400;
+    message = "Some details are invalid or too long.";
   }
   if (err.code === "LIMIT_FILE_SIZE") {
     status = 400;
@@ -139,6 +139,7 @@ function errorHandler(err, req, res, next) {
     message = "Invalid JSON request.";
   }
   if (status >= 500) {
+    if (process.env.NODE_ENV === "development") console.error(err);
     console.error(
       JSON.stringify({
         error: err.code || err.name,

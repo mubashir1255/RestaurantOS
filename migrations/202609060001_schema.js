@@ -1,19 +1,55 @@
+// PostgreSQL schema. Timestamps are UTC "timestamp without time zone" with
+// whole-second precision, matching the "YYYY-MM-DD HH:MM:SS" strings the
+// application reads and writes.
+const TABLES = [
+  "plans",
+  "tenants",
+  "branches",
+  "users",
+  "user_branches",
+  "sessions",
+  "password_resets",
+  "tables",
+  "categories",
+  "menu_items",
+  "menu_options",
+  "ingredients",
+  "recipes",
+  "customers",
+  "delivery_zones",
+  "coupons",
+  "orders",
+  "order_items",
+  "cash_shifts",
+  "cash_movements",
+  "payments",
+  "stock_movements",
+  "loyalty_ledger",
+  "reservations",
+  "suppliers",
+  "purchase_orders",
+  "staff_shifts",
+  "attendance",
+  "expenses",
+  "feedback",
+  "outbox",
+  "audit_logs",
+];
 exports.up = async function (k) {
+  const nowUtc = k.raw("date_trunc('second', now() at time zone 'utc')");
+  const ts = (t, n) => t.timestamp(n, { useTz: false, precision: 0 });
   const base = (t) => {
     t.increments("id");
-    t.timestamp("created_at").notNullable().defaultTo(k.fn.now());
+    ts(t, "created_at").notNullable().defaultTo(nowUtc);
   };
   const tenant = (t) =>
-    t.integer("tenant_id").unsigned().notNullable().references("tenants.id");
+    t.integer("tenant_id").notNullable().references("tenants.id");
   const scope = (t) => {
     tenant(t);
-    t.integer("branch_id").unsigned().notNullable().references("branches.id");
+    t.integer("branch_id").notNullable().references("branches.id");
   };
   const fk = (t, name, table, nullable = false) => {
-    const c = t
-      .integer(name)
-      .unsigned()
-      .references(table + ".id");
+    const c = t.integer(name).references(table + ".id");
     if (!nullable) c.notNullable();
     return c;
   };
@@ -23,7 +59,7 @@ exports.up = async function (k) {
   };
   const flag = (t, n, def = true) => t.boolean(n).notNullable().defaultTo(def);
   const minor = (t, n, def = 0) =>
-    t.integer(n).unsigned().notNullable().defaultTo(def);
+    t.integer(n).notNullable().defaultTo(def);
   await k.schema.createTable("plans", (t) => {
     t.string("id", 20).primary();
     minor(t, "price_cents");
@@ -38,7 +74,7 @@ exports.up = async function (k) {
     t.unique("slug");
     str(t, "plan", 20, "pro");
     str(t, "subscription_status", 20, "trial");
-    t.dateTime("subscription_until");
+    ts(t, "subscription_until");
     minor(t, "custom_price_cents");
     str(t, "currency", 3, "PKR");
     minor(t, "loyalty_earn_per_minor", 10000);
@@ -88,16 +124,16 @@ exports.up = async function (k) {
     fk(t, "user_id", "users");
     str(t, "refresh_hash", 64);
     t.unique("refresh_hash");
-    t.dateTime("expires_at").notNullable();
+    ts(t, "expires_at").notNullable();
     flag(t, "revoked", false);
-    t.timestamp("created_at").defaultTo(k.fn.now());
+    ts(t, "created_at").defaultTo(nowUtc);
   });
   await k.schema.createTable("password_resets", (t) => {
     base(t);
     fk(t, "user_id", "users");
     str(t, "token_hash", 64);
     t.unique("token_hash");
-    t.dateTime("expires_at").notNullable();
+    ts(t, "expires_at").notNullable();
     flag(t, "used", false);
   });
   await k.schema.createTable("tables", (t) => {
@@ -190,8 +226,8 @@ exports.up = async function (k) {
     str(t, "code", 40);
     minor(t, "percent_bps");
     minor(t, "minimum_minor");
-    t.dateTime("starts_at").notNullable();
-    t.dateTime("ends_at").notNullable();
+    ts(t, "starts_at").notNullable();
+    ts(t, "ends_at").notNullable();
     minor(t, "max_uses", 100);
     minor(t, "uses");
     flag(t, "is_active");
@@ -214,7 +250,7 @@ exports.up = async function (k) {
     flag(t, "notify_consent", false);
     str(t, "address", 500, "");
     str(t, "notes", 1000, "");
-    t.dateTime("scheduled_at");
+    ts(t, "scheduled_at");
     for (const n of [
       "subtotal_minor",
       "discount_minor",
@@ -230,7 +266,7 @@ exports.up = async function (k) {
     flag(t, "stock_returned", false);
     str(t, "currency", 3);
     str(t, "cancellation_reason", 500, "");
-    t.dateTime("completed_at");
+    ts(t, "completed_at");
     t.unique(["branch_id", "idempotency_key"]);
     t.index(["tenant_id", "branch_id", "created_at"]);
   });
@@ -252,7 +288,7 @@ exports.up = async function (k) {
     base(t);
     scope(t);
     fk(t, "user_id", "users");
-    t.dateTime("closed_at");
+    ts(t, "closed_at");
     minor(t, "opening_minor");
     minor(t, "counted_minor");
     t.bigInteger("expected_minor").defaultTo(0);
@@ -303,7 +339,7 @@ exports.up = async function (k) {
     fk(t, "order_id", "orders", true);
     t.integer("points").notNullable();
     minor(t, "remaining");
-    t.dateTime("expires_at");
+    ts(t, "expires_at");
     str(t, "kind", 30);
     str(t, "event_key", 100);
     t.unique("event_key");
@@ -315,8 +351,8 @@ exports.up = async function (k) {
     str(t, "name");
     str(t, "phone", 30);
     minor(t, "party_size");
-    t.dateTime("starts_at").notNullable();
-    t.dateTime("ends_at").notNullable();
+    ts(t, "starts_at").notNullable();
+    ts(t, "ends_at").notNullable();
     str(t, "status", 20, "confirmed");
     str(t, "notes", 500, "");
     str(t, "public_token", 48);
@@ -340,23 +376,23 @@ exports.up = async function (k) {
     t.json("lines").notNullable();
     minor(t, "total_minor");
     str(t, "notes", 500, "");
-    t.dateTime("received_at");
+    ts(t, "received_at");
   });
   await k.schema.createTable("staff_shifts", (t) => {
     base(t);
     scope(t);
     fk(t, "user_id", "users");
-    t.dateTime("starts_at").notNullable();
-    t.dateTime("ends_at").notNullable();
+    ts(t, "starts_at").notNullable();
+    ts(t, "ends_at").notNullable();
     str(t, "notes", 500, "");
   });
   await k.schema.createTable("attendance", (t) => {
     base(t);
     scope(t);
     fk(t, "user_id", "users");
-    t.dateTime("clock_in").notNullable();
-    t.dateTime("clock_out");
-    t.dateTime("break_started");
+    ts(t, "clock_in").notNullable();
+    ts(t, "clock_out");
+    ts(t, "break_started");
     minor(t, "break_seconds");
     str(t, "correction_reason", 400, "");
   });
@@ -388,8 +424,8 @@ exports.up = async function (k) {
     t.unique("event_key");
     str(t, "status", 30, "pending");
     minor(t, "attempts");
-    t.dateTime("next_attempt_at");
-    t.dateTime("locked_until");
+    ts(t, "next_attempt_at");
+    ts(t, "locked_until");
     str(t, "provider_id", 150, "");
     str(t, "last_error", 400, "");
   });
@@ -404,41 +440,12 @@ exports.up = async function (k) {
     t.json("details");
     t.index(["tenant_id", "created_at"]);
   });
+  // The app connects with its own database role. Row Level Security with no
+  // policies keeps every table closed to Supabase's public Data API roles.
+  for (const table of [...TABLES, "knex_migrations", "knex_migrations_lock"])
+    await k.raw("ALTER TABLE ?? ENABLE ROW LEVEL SECURITY", [table]);
 };
 exports.down = async (k) => {
-  for (const table of [
-    "audit_logs",
-    "outbox",
-    "feedback",
-    "expenses",
-    "attendance",
-    "staff_shifts",
-    "purchase_orders",
-    "suppliers",
-    "reservations",
-    "loyalty_ledger",
-    "stock_movements",
-    "payments",
-    "cash_movements",
-    "cash_shifts",
-    "order_items",
-    "orders",
-    "coupons",
-    "delivery_zones",
-    "customers",
-    "recipes",
-    "ingredients",
-    "menu_options",
-    "menu_items",
-    "categories",
-    "tables",
-    "password_resets",
-    "sessions",
-    "user_branches",
-    "users",
-    "branches",
-    "tenants",
-    "plans",
-  ])
+  for (const table of [...TABLES].reverse())
     await k.schema.dropTableIfExists(table);
 };

@@ -10,32 +10,18 @@ async function main() {
       input: process.stdin,
       output: process.stdout,
     });
-    const ask = async (label, value) =>
-      defaults ? value : (await rl.question(`${label} [${value}]: `)) || value;
     console.log(
-      "RestaurantOS setup. MySQL must already be installed and running.",
+      "RestaurantOS setup. You need a PostgreSQL connection URL, e.g. from Supabase:\n" +
+        "Project → Connect → Session pooler, or a local postgres://user:pass@127.0.0.1:5432/restaurantos",
     );
-    const host = await ask("MySQL host", process.env.DB_HOST || "127.0.0.1"),
-      port = await ask("MySQL port", process.env.DB_PORT || "3306"),
-      user = await ask("MySQL user", process.env.DB_USER || "root");
-    const password = defaults
-      ? process.env.DB_PASSWORD || ""
-      : await rl.question("MySQL password (input is visible; blank if none): ");
-    const name = await ask(
-      "Database name",
-      process.env.DB_NAME || "restaurantos",
-    );
+    const url = defaults
+      ? process.env.DATABASE_URL || ""
+      : (await rl.question("DATABASE_URL (input is visible): ")).trim();
     rl.close();
-    if (!/^[a-zA-Z0-9_]+$/.test(name))
-      throw Error(
-        "Database name may contain only letters, digits, and underscores.",
-      );
+    if (!/^postgres(ql)?:\/\//.test(url))
+      throw Error("DATABASE_URL must start with postgres:// or postgresql://");
     const values = {
-      DB_HOST: host,
-      DB_PORT: port,
-      DB_USER: user,
-      DB_PASSWORD: password,
-      DB_NAME: name,
+      DATABASE_URL: url,
       JWT_SECRET: crypto.randomBytes(48).toString("hex"),
       DEMO_PASSWORD: crypto.randomBytes(15).toString("base64url"),
     };
@@ -57,22 +43,8 @@ async function main() {
     console.log("Created .env with a unique JWT secret and demo password.");
   }
   require("dotenv").config({ quiet: true });
-  const mysql = require("mysql2/promise");
-  const name = process.env.DB_NAME;
-  if (!/^[a-zA-Z0-9_]+$/.test(name)) throw Error("Invalid DB_NAME.");
-  const conn = await mysql.createConnection({
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT),
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-  });
-  try {
-    await conn.query(
-      `CREATE DATABASE IF NOT EXISTS \`${name}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
-    );
-  } finally {
-    await conn.end();
-  }
+  if (!process.env.DATABASE_URL)
+    throw Error("DATABASE_URL is missing from .env.");
   const db = require("../src/db");
   try {
     await db.migrate.latest();
@@ -91,7 +63,7 @@ async function main() {
 main().catch((e) => {
   console.error("Setup failed:", e.code || e.message);
   console.error(
-    "Check that MySQL is running and the DB_* values in .env are correct. Re-run npm run setup.",
+    "Check that DATABASE_URL in .env is correct and the database is reachable. Re-run npm run setup.",
   );
   process.exitCode = 1;
 });

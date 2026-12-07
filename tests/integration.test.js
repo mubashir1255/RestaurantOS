@@ -2,7 +2,7 @@ require("dotenv").config({ quiet: true });
 const test = require("node:test"),
   a = require("node:assert/strict"),
   crypto = require("node:crypto"),
-  mysql = require("mysql2/promise"),
+  { Client } = require("pg"),
   request = require("supertest");
 process.env.NODE_ENV = "test";
 process.env.NOTIFICATIONS_MODE = "development";
@@ -10,12 +10,17 @@ process.env.JWT_SECRET =
   process.env.JWT_SECRET || crypto.randomBytes(48).toString("hex");
 process.env.APP_URL = "http://localhost:3000";
 process.env.DEMO_PASSWORD = crypto.randomBytes(20).toString("base64url");
-const database =
-  (process.env.TEST_DB_NAME || "restaurantos_test") +
-  "_" +
-  crypto.randomBytes(5).toString("hex");
-a.match(database, /^[a-zA-Z0-9_]+$/);
-process.env.TEST_DB_NAME = database;
+// TEST_DATABASE_URL points at any database on a PostgreSQL server where this
+// user may CREATE DATABASE; each run uses (and drops) a fresh database.
+a.ok(process.env.TEST_DATABASE_URL, "Set TEST_DATABASE_URL to run tests.");
+const adminUrl = process.env.TEST_DATABASE_URL;
+const database = "restaurantos_test_" + crypto.randomBytes(5).toString("hex");
+a.match(database, /^[a-z0-9_]+$/);
+{
+  const u = new URL(adminUrl);
+  u.pathname = "/" + database;
+  process.env.TEST_DATABASE_URL = u.toString();
+}
 const db = require("../src/db"),
   { createApp, errorHandler } = require("../src/app"),
   O = require("../src/orders"),
@@ -68,15 +73,9 @@ async function account(role = "owner") {
   };
 }
 test.before(async () => {
-  adminConn = await mysql.createConnection({
-    host: process.env.DB_HOST || "127.0.0.1",
-    port: Number(process.env.DB_PORT || 3306),
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-  });
-  await adminConn.query(
-    `CREATE DATABASE \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
-  );
+  adminConn = new Client({ connectionString: adminUrl });
+  await adminConn.connect();
+  await adminConn.query(`CREATE DATABASE "${database}"`);
   await db.migrate.latest();
   await db.seed.run();
   const tenant = await db("tenants").where({ slug: "ember-group" }).first(),
@@ -120,7 +119,7 @@ test.before(async () => {
 test.after(async () => {
   await db.destroy();
   if (adminConn) {
-    await adminConn.query(`DROP DATABASE IF EXISTS \`${database}\``);
+    await adminConn.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
     await adminConn.end();
   }
 });
@@ -208,19 +207,19 @@ test("Prices are calculated server-side and stock is reserved once on duplicate 
   );
 });
 test("Concurrent orders cannot oversell the last recipe portion", async () => {
-  const [ing] = await db("ingredients").insert({
+  const [{ id: ing }] = await db("ingredients").insert({
     ...O.scoped(ctx),
     name: "Last portion test",
     unit: "pcs",
     quantity: 1,
     cost_minor: 100,
-  });
-  const [food] = await db("menu_items").insert({
+  }, "id");
+  const [{ id: food }] = await db("menu_items").insert({
     ...O.scoped(ctx),
     name: "Last portion item",
     category_id: item.category_id,
     price_minor: 500,
-  });
+  }, "id");
   await db("recipes").insert({
     ...O.scoped(ctx),
     item_id: food,
@@ -619,7 +618,7 @@ test("Password reset is single use, revokes sessions, and queues development ema
 });
 
 test("Expired final delivery leases become retryable failed records", async () => {
-  const [id] = await db("outbox").insert({
+  const [{ id }] = await db("outbox").insert({
     ...O.scoped(ctx),
     channel: "whatsapp",
     recipient: "+923000000000",
@@ -628,7 +627,7 @@ test("Expired final delivery leases become retryable failed records", async () =
     status: "processing",
     attempts: 5,
     locked_until: sqlDate(DateTime.utc().minus({ minutes: 5 })),
-  });
+  }, "id");
   await require("../src/notifications").tick();
   a.equal((await db("outbox").where({ id }).first()).status, "failed");
 });

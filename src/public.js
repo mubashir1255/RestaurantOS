@@ -98,7 +98,6 @@ router.get("/menu/:slug", async (req, res) => {
 router.post("/menu/:slug/orders", limit, async (req, res) => {
   const ctx = await ctxFor(req.params.slug);
   const result = await createOrder(ctx, req.body, true);
-  req.app.get("io")?.to(`branch:${ctx.branch.id}`).emit("changed");
   res
     .status(201)
     .json({

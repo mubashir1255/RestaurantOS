@@ -487,7 +487,7 @@ async function createOrder(ctx, body, isPublic = false) {
       loyalty_redeemed: redeem,
       currency: ctx.tenant.currency,
     };
-    const [id] = await t("orders").insert(data);
+    const [{ id }] = await t("orders").insert(data, "id");
     await t("order_items").insert(lines.map((l) => ({ ...l, order_id: id })));
     for (const { i, need } of stock) {
       await t("ingredients")
