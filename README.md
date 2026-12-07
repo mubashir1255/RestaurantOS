@@ -1,5 +1,7 @@
 # RestaurantOS
 
+**Live demo:** https://restaurantos-ten-smoky.vercel.app (public menu: [/menu/ember-gulberg](https://restaurantos-ten-smoky.vercel.app/menu/ember-gulberg))
+
 A runnable restaurant management application with a Next.js interface, Node.js + Express API, PostgreSQL database (Supabase in production), and JWT authentication. Source is JavaScript and JSX. It deploys to Vercel with no server to manage; see [deployment](docs/DEPLOYMENT.md).
 
 **Start here:** install Node.js, have a PostgreSQL database URL ready (a free Supabase project works), then run the three commands below.
